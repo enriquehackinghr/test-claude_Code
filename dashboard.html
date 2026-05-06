@@ -1,0 +1,576 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>People Analytics — CEO Dashboard</title>
+<link rel="preconnect" href="https://cdn.jsdelivr.net" />
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="data.js"></script>
+<style>
+  :root{
+    --bg:#0b1020;
+    --panel:#121933;
+    --panel-2:#1a2347;
+    --text:#e7ecf5;
+    --muted:#9aa4bf;
+    --accent:#6ea8ff;
+    --accent-2:#8be3c2;
+    --warn:#ffb86b;
+    --danger:#ff7a90;
+    --border:#222b51;
+    --grid:#1f284e;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0;background:var(--bg);color:var(--text);font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Inter,sans-serif}
+  a{color:var(--accent)}
+  header.top{
+    display:flex;align-items:center;justify-content:space-between;
+    padding:18px 28px;border-bottom:1px solid var(--border);
+    background:linear-gradient(180deg,#0e1530,#0b1020);
+    position:sticky;top:0;z-index:10;
+  }
+  .brand{display:flex;align-items:center;gap:12px}
+  .brand .dot{width:10px;height:10px;border-radius:50%;background:var(--accent-2);box-shadow:0 0 14px var(--accent-2)}
+  .brand h1{font-size:16px;margin:0;letter-spacing:.3px}
+  .brand small{display:block;color:var(--muted);font-size:11px;margin-top:2px}
+  .filters{display:flex;gap:8px;align-items:center}
+  .filters label{color:var(--muted);font-size:12px;margin-right:4px}
+  .filters select,.filters input{
+    background:var(--panel);color:var(--text);border:1px solid var(--border);
+    padding:7px 10px;border-radius:8px;font-size:13px;outline:none
+  }
+  .filters select{cursor:pointer}
+  .filters select:hover,.filters input:focus{border-color:var(--accent)}
+  main{padding:24px 28px 80px;max-width:1400px;margin:0 auto}
+  .kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:14px;margin-bottom:22px}
+  .kpi{
+    background:var(--panel);border:1px solid var(--border);border-radius:14px;
+    padding:16px 18px;position:relative;overflow:hidden
+  }
+  .kpi .label{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.6px}
+  .kpi .value{font-size:28px;font-weight:600;margin-top:6px;letter-spacing:.2px}
+  .kpi .sub{font-size:12px;color:var(--muted);margin-top:4px}
+  .kpi .pill{
+    display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:600;
+    background:rgba(139,227,194,.12);color:var(--accent-2);margin-top:4px
+  }
+  .kpi.warn .pill{background:rgba(255,184,107,.14);color:var(--warn)}
+  .kpi.danger .pill{background:rgba(255,122,144,.14);color:var(--danger)}
+  .grid{display:grid;grid-template-columns:repeat(12,1fr);gap:16px}
+  .card{
+    background:var(--panel);border:1px solid var(--border);border-radius:14px;
+    padding:16px 18px;display:flex;flex-direction:column;min-height:0
+  }
+  .card h2{font-size:13px;margin:0 0 4px;letter-spacing:.4px;color:#cfd6ec;text-transform:uppercase}
+  .card .desc{color:var(--muted);font-size:12px;margin-bottom:10px}
+  .col-6{grid-column:span 6}
+  .col-4{grid-column:span 4}
+  .col-8{grid-column:span 8}
+  .col-12{grid-column:span 12}
+  .chart-wrap{position:relative;height:300px}
+  .chart-wrap.tall{height:380px}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  thead th{
+    text-align:left;color:var(--muted);font-weight:600;font-size:11px;
+    letter-spacing:.6px;text-transform:uppercase;
+    padding:10px 8px;border-bottom:1px solid var(--border);position:sticky;top:0;background:var(--panel)
+  }
+  tbody td{padding:9px 8px;border-bottom:1px solid var(--grid)}
+  tbody tr:hover{background:rgba(110,168,255,.05)}
+  .num{text-align:right;font-variant-numeric:tabular-nums}
+  .scroll{max-height:380px;overflow:auto}
+  .rating-bar{display:inline-flex;gap:2px;vertical-align:middle}
+  .rating-bar i{width:8px;height:14px;border-radius:2px;background:var(--grid);display:inline-block}
+  .rating-bar i.on{background:var(--accent-2)}
+  .pill-sm{display:inline-block;padding:1px 7px;border-radius:999px;font-size:11px;font-weight:600;background:#1f2a55;color:#cfd6ec}
+  .pill-sm.good{background:rgba(139,227,194,.14);color:var(--accent-2)}
+  .pill-sm.mid{background:rgba(255,184,107,.16);color:var(--warn)}
+  .pill-sm.low{background:rgba(255,122,144,.16);color:var(--danger)}
+  .pill-sm.flag{background:rgba(255,122,144,.16);color:var(--danger)}
+  footer{color:var(--muted);font-size:11px;text-align:center;margin-top:28px}
+  .errorbox{background:rgba(255,122,144,.08);border:1px solid var(--danger);color:#ffd0d8;padding:14px 18px;border-radius:10px;margin:24px 0}
+  @media (max-width:1100px){
+    .kpis{grid-template-columns:repeat(2,1fr)}
+    .col-6,.col-4,.col-8{grid-column:span 12}
+  }
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="brand">
+    <span class="dot"></span>
+    <div>
+      <h1>People Analytics — CEO Dashboard</h1>
+      <small id="subtitle">Loading…</small>
+    </div>
+  </div>
+  <div class="filters">
+    <label for="deptFilter">Department</label>
+    <select id="deptFilter"><option value="all">All departments</option></select>
+    <label for="search" style="margin-left:10px">Search</label>
+    <input id="search" type="search" placeholder="name / title…" style="width:180px" />
+  </div>
+</header>
+
+<main id="root">
+
+  <section class="kpis" id="kpis"></section>
+
+  <section class="grid" style="margin-bottom:16px">
+    <div class="card col-6">
+      <h2>Headcount by department</h2>
+      <div class="desc">Active employees as of snapshot date.</div>
+      <div class="chart-wrap"><canvas id="chartHeadcount"></canvas></div>
+    </div>
+    <div class="card col-6">
+      <h2>Headcount trend (TTM)</h2>
+      <div class="desc">Active employees, end of month.</div>
+      <div class="chart-wrap"><canvas id="chartHeadcountTrend"></canvas></div>
+    </div>
+  </section>
+
+  <section class="grid" style="margin-bottom:16px">
+    <div class="card col-6">
+      <h2>Span of control by department</h2>
+      <div class="desc">Avg direct reports per people manager (managers w/ ≥1 active report).</div>
+      <div class="chart-wrap tall"><canvas id="chartSpan"></canvas></div>
+    </div>
+    <div class="card col-6">
+      <h2>Attrition rate (TTM)</h2>
+      <div class="desc">Terminations TTM ÷ avg headcount over the period.</div>
+      <div class="chart-wrap tall"><canvas id="chartAttrition"></canvas></div>
+    </div>
+  </section>
+
+  <section class="grid" style="margin-bottom:16px">
+    <div class="card col-8">
+      <h2>Salary distribution by department</h2>
+      <div class="desc">Min, median (●), and max base salary, USD.</div>
+      <div class="chart-wrap tall"><canvas id="chartSalary"></canvas></div>
+    </div>
+    <div class="card col-4">
+      <h2>Avg performance rating by department</h2>
+      <div class="desc">Latest review's competency score (1–5).</div>
+      <div class="chart-wrap tall"><canvas id="chartPerfDept"></canvas></div>
+    </div>
+  </section>
+
+  <section class="grid">
+    <div class="card col-6">
+      <h2>Manager leaderboard</h2>
+      <div class="desc">Ranked by team avg rating (managers with ≥3 active reports).</div>
+      <div class="scroll">
+        <table id="managerTable">
+          <thead><tr>
+            <th>Manager</th><th>Department</th>
+            <th class="num">Reports</th><th class="num">Team avg</th><th class="num">Attrition (TTM)</th>
+          </tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card col-6">
+      <h2>Employee detail</h2>
+      <div class="desc">Filterable roster — performance, salary, manager.</div>
+      <div class="scroll">
+        <table id="employeeTable">
+          <thead><tr>
+            <th>Name</th><th>Title</th><th>Dept</th><th>Manager</th>
+            <th class="num">Salary</th><th>Rating</th>
+          </tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <footer id="footer">
+    Data: Meridian Analytics · employee master + performance review + comp history (XLSX) ·
+    rebuild with <code>node build_data.cjs</code>.
+  </footer>
+
+</main>
+
+<script>
+/* ---------- Bootstrap ---------- */
+const DATA = window.DASHBOARD_DATA;
+if (!DATA) {
+  document.getElementById("root").innerHTML =
+    `<div class="errorbox"><b>Could not load data.js.</b><br/>
+     Open this file from a folder that contains <code>data.js</code> next to <code>index.html</code>,
+     or run <code>node build_data.cjs</code> to regenerate it.</div>`;
+  throw new Error("DASHBOARD_DATA missing");
+}
+
+const ASOF = new Date(DATA.asOf);
+const employees = DATA.employees.map(e => ({
+  ...e,
+  hireDate: e.hireDate ? new Date(e.hireDate) : null,
+  termDate: e.termDate ? new Date(e.termDate) : null,
+}));
+const departments = DATA.departments;
+const deptNames = departments.map(d=>d.name);
+const deptColor = Object.fromEntries(departments.map(d=>[d.name, d.color]));
+const byId = Object.fromEntries(employees.map(e=>[e.id,e]));
+const active = employees.filter(e=>!e.terminated);
+
+// Trailing 12 months window
+const TTM_START = new Date(ASOF); TTM_START.setMonth(TTM_START.getMonth()-12);
+const terminatedTTM = employees.filter(e=> e.terminated && e.termDate && e.termDate >= TTM_START);
+
+/* ---------- Helpers ---------- */
+const $ = sel => document.querySelector(sel);
+function median(nums){
+  if(!nums.length) return 0;
+  const s = [...nums].sort((a,b)=>a-b);
+  const m = Math.floor(s.length/2);
+  return s.length%2 ? s[m] : (s[m-1]+s[m])/2;
+}
+const avg = nums => nums.length ? nums.reduce((a,b)=>a+b,0)/nums.length : 0;
+const fmtUSD = n => "$" + Math.round(n).toLocaleString();
+const fmtUSDk = n => "$" + Math.round(n/1000).toLocaleString() + "k";
+const fmtPct = n => (n*100).toFixed(1) + "%";
+const colorsFor = labels => labels.map(l => deptColor[l] || "#6ea8ff");
+
+/* ---------- Aggregations ---------- */
+const headcountByDept = deptNames.map(d => active.filter(e=>e.dept===d).length);
+const totalHeadcount = active.length;
+
+// Direct-report counts from active org
+const reportsByMgr = {};
+active.forEach(e=>{ if(e.managerId) reportsByMgr[e.managerId] = (reportsByMgr[e.managerId]||0)+1; });
+
+// Span of control per department: avg direct reports across active managers in that dept
+const spanByDept = deptNames.map(d=>{
+  const mgrs = active.filter(e=>e.dept===d && reportsByMgr[e.id]);
+  return mgrs.length ? avg(mgrs.map(m=>reportsByMgr[m.id])) : 0;
+});
+const allManagers = active.filter(e=>reportsByMgr[e.id]);
+const overallSpan = allManagers.length ? avg(allManagers.map(m=>reportsByMgr[m.id])) : 0;
+
+// Attrition: terms TTM in dept ÷ ((active in dept) + (terms TTM in dept)/2)
+const attritionByDept = deptNames.map(d=>{
+  const a = active.filter(e=>e.dept===d).length;
+  const t = terminatedTTM.filter(e=>e.dept===d).length;
+  const denom = a + t/2;
+  return denom ? t/denom : 0;
+});
+const overallAttrition = (terminatedTTM.length) / (totalHeadcount + terminatedTTM.length/2);
+
+// Salaries
+const salaryStatsByDept = deptNames.map(d=>{
+  const sal = active.filter(e=>e.dept===d && e.salary>0).map(e=>e.salary);
+  if (!sal.length) return {min:0,max:0,median:0,sum:0};
+  return { min: Math.min(...sal), max: Math.max(...sal), median: median(sal), sum: sal.reduce((a,b)=>a+b,0) };
+});
+const totalSalaryCost = active.reduce((a,e)=>a+(e.salary||0),0);
+const medianSalary = median(active.filter(e=>e.salary>0).map(e=>e.salary));
+
+// Performance
+const perfByDept = deptNames.map(d=>{
+  const r = active.filter(e=>e.dept===d && typeof e.rating === "number").map(e=>e.rating);
+  return avg(r);
+});
+const overallPerf = avg(active.filter(e=>typeof e.rating === "number").map(e=>e.rating));
+
+// Headcount trend: last 12 EOMs, count active = hired<=eom AND (not terminated OR termDate>eom)
+function endOfMonth(date){ return new Date(date.getFullYear(),date.getMonth()+1,0); }
+const trendLabels = []; const trendValues = [];
+for (let k=11;k>=0;k--){
+  const ref = new Date(ASOF.getFullYear(), ASOF.getMonth(), 1); ref.setMonth(ref.getMonth()-k);
+  const eom = endOfMonth(ref);
+  const cnt = employees.filter(e=> e.hireDate && e.hireDate <= eom && (!e.termDate || e.termDate > eom)).length;
+  trendLabels.push(eom.toLocaleString("en-US",{month:"short", year:"2-digit"}));
+  trendValues.push(cnt);
+}
+
+/* ---------- Header / KPIs ---------- */
+$("#subtitle").textContent =
+  `Meridian Analytics · ${active.length.toLocaleString()} active employees · snapshot ${ASOF.toLocaleDateString("en-US",{month:"long",day:"numeric",year:"numeric"})}`;
+
+const netChange = trendValues.at(-1) - trendValues[0];
+const kpis = [
+  {
+    label:"Headcount",
+    value: totalHeadcount.toLocaleString(),
+    sub: `${terminatedTTM.length} departures TTM`,
+    pill: (netChange>=0?"+":"") + netChange + " TTM",
+    tone: netChange>=0 ? "good" : "danger"
+  },
+  {
+    label:"Attrition (TTM)",
+    value: fmtPct(overallAttrition),
+    sub:`${terminatedTTM.length} of ${(totalHeadcount + terminatedTTM.length/2).toFixed(0)} avg HC`,
+    pill: overallAttrition < 0.10 ? "Healthy" : overallAttrition < 0.15 ? "Watch" : "Elevated",
+    tone: overallAttrition < 0.10 ? "good" : overallAttrition < 0.15 ? "warn" : "danger"
+  },
+  {
+    label:"Avg span of control",
+    value: overallSpan.toFixed(1),
+    sub:`${allManagers.length} managers`,
+    pill: overallSpan >=5 && overallSpan <=8 ? "In range" : "Review",
+    tone: overallSpan >=5 && overallSpan <=8 ? "good" : "warn"
+  },
+  {
+    label:"Annual base salary cost",
+    value: "$"+(totalSalaryCost/1e6).toFixed(1)+"M",
+    sub:`Median ${fmtUSD(medianSalary)}`,
+    pill:`Avg ${fmtUSD(totalSalaryCost/totalHeadcount)}`,
+    tone:"good"
+  },
+  {
+    label:"Avg performance",
+    value: overallPerf.toFixed(2)+" / 5",
+    sub:`Latest review cycle`,
+    pill: overallPerf>=3.7 ? "Strong" : overallPerf>=3.4 ? "Stable" : "Below target",
+    tone: overallPerf>=3.7 ? "good" : overallPerf>=3.4 ? "warn" : "danger"
+  },
+];
+$("#kpis").innerHTML = kpis.map(k=>`
+  <div class="kpi ${k.tone==='good'?'':k.tone==='warn'?'warn':'danger'}">
+    <div class="label">${k.label}</div>
+    <div class="value">${k.value}</div>
+    <div class="sub">${k.sub}</div>
+    <div class="pill">${k.pill}</div>
+  </div>
+`).join("");
+
+// Department dropdown
+const deptFilterEl = $("#deptFilter");
+deptNames.forEach(d=>{
+  const o = document.createElement("option"); o.value=d; o.textContent=d; deptFilterEl.appendChild(o);
+});
+
+/* ---------- Charts ---------- */
+Chart.defaults.color = "#9aa4bf";
+Chart.defaults.borderColor = "#1f284e";
+Chart.defaults.font.family = '-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Inter,sans-serif';
+
+const baseAxis = {
+  grid:{color:"#1f284e",drawTicks:false},
+  ticks:{color:"#9aa4bf"},
+  border:{display:false}
+};
+
+const chartHeadcount = new Chart($("#chartHeadcount"), {
+  type:"bar",
+  data:{ labels: deptNames, datasets:[{ data: headcountByDept, backgroundColor: colorsFor(deptNames), borderRadius:6 }] },
+  options:{
+    plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>` ${c.parsed.y} employees`}}},
+    scales:{ x:{...baseAxis, grid:{display:false}, ticks:{...baseAxis.ticks, autoSkip:false, maxRotation:60, minRotation:35}}, y:{...baseAxis, beginAtZero:true} },
+    maintainAspectRatio:false
+  }
+});
+
+const chartHeadcountTrend = new Chart($("#chartHeadcountTrend"), {
+  type:"line",
+  data:{ labels: trendLabels, datasets:[{
+    data: trendValues, borderColor:"#6ea8ff", backgroundColor:"rgba(110,168,255,.15)",
+    tension:.35, fill:true, pointRadius:3, pointBackgroundColor:"#6ea8ff"
+  }]},
+  options:{
+    plugins:{legend:{display:false}},
+    scales:{ x:{...baseAxis, grid:{display:false}}, y:{...baseAxis} },
+    maintainAspectRatio:false
+  }
+});
+
+const chartSpan = new Chart($("#chartSpan"), {
+  type:"bar",
+  data:{ labels: deptNames, datasets:[{
+    data: spanByDept.map(v=>+v.toFixed(1)),
+    backgroundColor: colorsFor(deptNames), borderRadius:6
+  }]},
+  options:{
+    indexAxis:"y",
+    plugins:{legend:{display:false}, tooltip:{callbacks:{label:c=>` ${c.parsed.x.toFixed(1)} reports / mgr`}}},
+    scales:{ x:{...baseAxis, beginAtZero:true}, y:{...baseAxis, grid:{display:false}} },
+    maintainAspectRatio:false
+  }
+});
+
+const chartAttrition = new Chart($("#chartAttrition"), {
+  type:"bar",
+  data:{ labels: deptNames, datasets:[{
+    data: attritionByDept.map(v=>+(v*100).toFixed(1)),
+    backgroundColor: attritionByDept.map(v=> v < 0.10 ? "#8be3c2" : v < 0.18 ? "#ffb86b" : "#ff7a90"),
+    borderRadius:6
+  }]},
+  options:{
+    indexAxis:"y",
+    plugins:{legend:{display:false}, tooltip:{callbacks:{label:c=>` ${c.parsed.x.toFixed(1)}% TTM`}}},
+    scales:{ x:{...baseAxis, beginAtZero:true, ticks:{callback:v=>v+"%"}}, y:{...baseAxis, grid:{display:false}} },
+    maintainAspectRatio:false
+  }
+});
+
+// Salary range chart: floating bars (min->max) + median dot
+const salaryRanges = salaryStatsByDept.map(s=>[s.min, s.max]);
+const chartSalary = new Chart($("#chartSalary"), {
+  type:"bar",
+  data:{
+    labels: deptNames,
+    datasets:[
+      {
+        label:"Min – Max range",
+        data: salaryRanges,
+        backgroundColor: colorsFor(deptNames).map(c=>c+"55"),
+        borderColor: colorsFor(deptNames),
+        borderWidth:1,
+        borderRadius:6,
+        borderSkipped:false,
+        barPercentage:.55
+      },
+      {
+        label:"Median",
+        type:"scatter",
+        data: deptNames.map((d,i)=>({x:d, y:salaryStatsByDept[i].median})),
+        backgroundColor:"#fff",
+        borderColor:"#fff",
+        pointRadius:5,
+        pointHoverRadius:7
+      }
+    ]
+  },
+  options:{
+    plugins:{
+      legend:{position:"bottom", labels:{boxWidth:10, boxHeight:10}},
+      tooltip:{callbacks:{
+        label:c=>{
+          if (c.dataset.label==="Median") return ` Median ${fmtUSD(c.parsed.y)}`;
+          const [mn,mx] = c.raw;
+          return ` ${fmtUSD(mn)} – ${fmtUSD(mx)}`;
+        }
+      }}
+    },
+    scales:{
+      x:{...baseAxis, grid:{display:false}, ticks:{...baseAxis.ticks, autoSkip:false, maxRotation:60, minRotation:35}},
+      y:{...baseAxis, ticks:{callback:v=>fmtUSDk(v)}}
+    },
+    maintainAspectRatio:false
+  }
+});
+
+const chartPerfDept = new Chart($("#chartPerfDept"), {
+  type:"bar",
+  data:{ labels: deptNames, datasets:[{
+    data: perfByDept.map(v=>+v.toFixed(2)),
+    backgroundColor: colorsFor(deptNames),
+    borderRadius:6
+  }]},
+  options:{
+    indexAxis:"y",
+    plugins:{legend:{display:false}, tooltip:{callbacks:{label:c=>` ${c.parsed.x.toFixed(2)} / 5`}}},
+    scales:{
+      x:{...baseAxis, min:1, max:5, ticks:{stepSize:1}},
+      y:{...baseAxis, grid:{display:false}}
+    },
+    maintainAspectRatio:false
+  }
+});
+
+/* ---------- Tables ---------- */
+function ratingPill(r){
+  if (r == null || isNaN(r)) return `<span class="pill-sm">—</span>`;
+  const cls = r>=4 ? "good" : r>=3.3 ? "mid" : "low";
+  const filled = Math.round(r);
+  let bars = "";
+  for (let i=1;i<=5;i++) bars += `<i class="${i<=filled?'on':''}"></i>`;
+  return `<span class="rating-bar" title="${r.toFixed(2)}">${bars}</span> <span class="pill-sm ${cls}">${r.toFixed(2)}</span>`;
+}
+
+function renderManagerTable(deptFilter, query){
+  const q = (query||"").toLowerCase();
+  const mgrs = active.filter(e=>
+    reportsByMgr[e.id] >= 3 &&
+    (deptFilter==="all" || e.dept===deptFilter) &&
+    (!q || e.name.toLowerCase().includes(q) || (e.title||"").toLowerCase().includes(q))
+  );
+  const rows = mgrs.map(m=>{
+    const reports = active.filter(e=>e.managerId===m.id);
+    const rated = reports.filter(e=>typeof e.rating === "number").map(e=>e.rating);
+    const teamAvg = avg(rated);
+    const teamTermsTTM = terminatedTTM.filter(e=>e.managerId===m.id).length;
+    const denom = reports.length + teamTermsTTM/2;
+    const attrition = denom ? teamTermsTTM/denom : 0;
+    return {m, reports:reports.length, teamAvg, attrition};
+  }).sort((a,b)=> b.teamAvg - a.teamAvg);
+
+  const html = rows.slice(0,80).map(r=>`
+    <tr>
+      <td>${r.m.name}<div style="color:var(--muted);font-size:11px">${r.m.title||""}</div></td>
+      <td>${r.m.dept}</td>
+      <td class="num">${r.reports}</td>
+      <td class="num">${ratingPill(r.teamAvg)}</td>
+      <td class="num">${(r.attrition*100).toFixed(1)}%</td>
+    </tr>
+  `).join("");
+  $("#managerTable tbody").innerHTML = html || `<tr><td colspan="5" style="color:var(--muted);padding:18px">No managers match.</td></tr>`;
+}
+
+function renderEmployeeTable(deptFilter, query){
+  const q = (query||"").toLowerCase();
+  const list = active.filter(e=>
+    (deptFilter==="all" || e.dept===deptFilter) &&
+    (!q || e.name.toLowerCase().includes(q) || (e.title||"").toLowerCase().includes(q))
+  ).sort((a,b)=> (b.rating||0) - (a.rating||0));
+
+  const html = list.slice(0,400).map(e=>{
+    const mgr = e.managerId && byId[e.managerId] ? byId[e.managerId].name : "—";
+    const flags = [];
+    if (e.onPip) flags.push(`<span class="pill-sm flag" title="On PIP">PIP</span>`);
+    if (e.flightRisk === "High") flags.push(`<span class="pill-sm flag" title="Flight risk">Risk</span>`);
+    if (e.isManager) flags.push(`<span class="pill-sm" title="People manager">Mgr</span>`);
+    return `<tr>
+      <td>${e.name} ${flags.join(" ")}</td>
+      <td>${e.title||""}</td>
+      <td>${e.dept}</td>
+      <td>${mgr}</td>
+      <td class="num">${e.salary?fmtUSD(e.salary):"—"}</td>
+      <td>${ratingPill(e.rating)}</td>
+    </tr>`;
+  }).join("");
+  $("#employeeTable tbody").innerHTML = html;
+}
+
+function applyFilters(){
+  const v = deptFilterEl.value;
+  const q = $("#search").value;
+  renderManagerTable(v, q);
+  renderEmployeeTable(v, q);
+
+  // Highlight selected dept across charts
+  [chartHeadcount, chartSpan, chartAttrition, chartPerfDept, chartSalary].forEach(ch=>{
+    const labels = ch.data.labels;
+    const baseColors = colorsFor(labels);
+    const ds0 = ch.data.datasets[0];
+    if (ch === chartSalary){
+      // Salary chart uses dataset 0 as a range; fade non-selected.
+      ds0.backgroundColor = labels.map((l,i)=> (v==="all" || l===v) ? baseColors[i]+"55" : baseColors[i]+"15");
+      ds0.borderColor    = labels.map((l,i)=> (v==="all" || l===v) ? baseColors[i] : baseColors[i]+"55");
+    } else if (ch === chartAttrition){
+      ds0.backgroundColor = labels.map((l,i)=> {
+        const c = attritionByDept[i] < 0.10 ? "#8be3c2" : attritionByDept[i] < 0.18 ? "#ffb86b" : "#ff7a90";
+        return v==="all" || l===v ? c : c + "33";
+      });
+    } else {
+      ds0.backgroundColor = labels.map((l,i)=> v==="all" || l===v ? baseColors[i] : baseColors[i]+"33");
+    }
+    ch.update();
+  });
+}
+deptFilterEl.addEventListener("change", applyFilters);
+$("#search").addEventListener("input", () => {
+  // re-render tables only on search; charts don't need to update for search
+  renderManagerTable(deptFilterEl.value, $("#search").value);
+  renderEmployeeTable(deptFilterEl.value, $("#search").value);
+});
+
+renderManagerTable("all","");
+renderEmployeeTable("all","");
+</script>
+</body>
+</html>
